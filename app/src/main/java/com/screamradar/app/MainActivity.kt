@@ -22,7 +22,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     // ضع هنا رابط واجهة ScreamRadar المنشورة من Google AI Studio
-    private val appUrl = "https://example.com"
+    private val appUrl = "https://screamradar.ai.studio"
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
