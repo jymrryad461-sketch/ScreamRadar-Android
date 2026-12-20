@@ -10,6 +10,8 @@ import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -21,9 +23,9 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+
     // ضع هنا رابط واجهة ScreamRadar المنشورة من Google AI Studio
     private val appUrl = "https://screamradar.ai.studio"
-
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,10 +35,23 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.mediaPlaybackRequiresUserGesture = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            settings.userAgentString = settings.userAgentString.replace("; wv", "")
 
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError
+                ) {
+                    if (request.isForMainFrame) {
+                        view.postDelayed({ view.reload() }, 2000)
+                    }
+                }
+            }
+
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     request?.grant(request.resources)
@@ -63,10 +78,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class AndroidBridge {
+
         @JavascriptInterface
         fun requestOverlayPermission() {
             runOnUiThread {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    !Settings.canDrawOverlays(this@MainActivity)
+                ) {
                     val intent = Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:$packageName")
@@ -79,11 +97,18 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun showOverlayComment(message: String, lang: String) {
             runOnUiThread {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    !Settings.canDrawOverlays(this@MainActivity)
+                ) {
                     requestOverlayPermission()
                     return@runOnUiThread
                 }
-                Toast.makeText(this@MainActivity, "[$lang] $message", Toast.LENGTH_LONG).show()
+
+                Toast.makeText(
+                    this@MainActivity,
+                    "[$lang] $message",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
@@ -97,3 +122,4 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
