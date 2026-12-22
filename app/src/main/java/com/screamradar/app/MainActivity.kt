@@ -15,7 +15,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -24,7 +23,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
 
-    // ضع هنا رابط واجهة ScreamRadar المنشورة من Google AI Studio
+    // ScreamRadar المنشورة // ضع هنا رابط واجهة من Google AI Studio
     private val appUrl = "https://screamradar.ai.studio"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,8 +65,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestAudioPermissionIfNeeded() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) != PackageManager.PERMISSION_GRANTED
         ) {
             ActivityCompat.requestPermissions(
                 this,
@@ -104,11 +105,16 @@ class MainActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
 
-                Toast.makeText(
-                    this@MainActivity,
-                    "[$lang] $message",
-                    Toast.LENGTH_LONG
-                ).show()
+                val serviceIntent = Intent(this@MainActivity, OverlayService::class.java).apply {
+                    putExtra(OverlayService.EXTRA_MESSAGE, message)
+                    putExtra(OverlayService.EXTRA_LANG, lang)
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent)
+                } else {
+                    startService(serviceIntent)
+                }
             }
         }
     }
