@@ -22,8 +22,9 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var isShowingErrorPage = false
 
-    // ScreamRadar المنشورة // ضع هنا رابط واجهة من Google AI Studio
+    // ScreamRadar // ضع هنا رابط واجهة من Google AI Studio المنشورة
     private val appUrl = "https://screamradar.ai.studio"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,20 +41,70 @@ class MainActivity : AppCompatActivity() {
             settings.userAgentString = settings.userAgentString.replace("; wv", "")
 
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (url != null && !url.startsWith("data:text/html")) {
+                        isShowingErrorPage = false
+                    }
+                }
+
                 override fun onReceivedError(
                     view: WebView,
                     request: WebResourceRequest,
                     error: WebResourceError
                 ) {
-                    if (request.isForMainFrame) {
-                        view.postDelayed({ view.reload() }, 2000)
+                    super.onReceivedError(view, request, error)
+                    if (request.isForMainFrame && !isShowingErrorPage) {
+                        isShowingErrorPage = true
+                        val errorCode = error.errorCode
+                        val description = error.description?.toString() ?: "Network error"
+                        val html = """
+                            <!doctype html>
+                            <html lang="ar" dir="rtl">
+                            <head>
+                              <meta charset="utf-8">
+                              <meta name="viewport" content="width=device-width, initial-scale=1">
+                              <style>
+                                body { background:#111; color:#fff; font-family:sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:24px; text-align:center; }
+                                .code { color:#ff6b6b; font-size:14px; margin-top:8px; direction:ltr; }
+                                button { margin-top:20px; padding:12px 24px; font-size:16px; border:0; border-radius:8px; background:#e11d48; color:#fff; }
+                              </style>
+                            </head>
+                            <body>
+                              <h2>تعذر تحميل ScreamRadar</h2>
+                              <p>تحقق من استقرار الإنترنت أو DNS ثم أعد المحاولة.</p>
+                              <div class="code">$description ($errorCode)</div>
+                              <button onclick="location.reload()">إعادة المحاولة</button>
+                            </body>
+                            </html>
+                        """.trimIndent()
+                        view.loadDataWithBaseURL(appUrl, html, "text/html", "utf-8", appUrl)
                     }
                 }
             }
 
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
-                    request?.grant(request.resources)
+                    val req = request ?: return
+                    runOnUiThread {
+                        val hasAudioPerm = ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+
+                        val grantedResources = req.resources.filter { res ->
+                            res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && hasAudioPerm
+                        }.toTypedArray()
+
+                        if (grantedResources.isNotEmpty()) {
+                            req.grant(grantedResources)
+                        } else {
+                            req.deny()
+                            if (!hasAudioPerm) {
+                                requestAudioPermissionIfNeeded()
+                            }
+                        }
+                    }
                 }
             }
 
@@ -62,6 +113,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContentView(webView)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 101) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted && ::webView.isInitialized) {
+                isShowingErrorPage = false
+                webView.loadUrl(appUrl)
+            }
+        }
     }
 
     private fun requestAudioPermissionIfNeeded() {
@@ -79,7 +146,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class AndroidBridge {
-
         @JavascriptInterface
         fun requestOverlayPermission() {
             runOnUiThread {
@@ -128,4 +194,3 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
-
