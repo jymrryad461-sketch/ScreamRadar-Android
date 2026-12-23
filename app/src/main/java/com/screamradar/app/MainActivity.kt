@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
                               <h2>تعذر تحميل ScreamRadar</h2>
                               <p>تحقق من استقرار الإنترنت أو DNS ثم أعد المحاولة.</p>
                               <div class="code">$description ($errorCode)</div>
-                              <button onclick="location.reload()">إعادة المحاولة</button>
+                              <button onclick="AndroidBridge.retryLoad()">إعادة المحاولة</button>
                             </body>
                             </html>
                         """.trimIndent()
@@ -147,6 +147,15 @@ class MainActivity : AppCompatActivity() {
 
     inner class AndroidBridge {
         @JavascriptInterface
+        fun retryLoad() {
+            runOnUiThread {
+                isShowingErrorPage = false
+                webView.stopLoading()
+                webView.loadUrl(appUrl)
+            }
+        }
+
+        @JavascriptInterface
         fun requestOverlayPermission() {
             runOnUiThread {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
@@ -194,3 +203,4 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
