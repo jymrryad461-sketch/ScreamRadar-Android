@@ -95,6 +95,22 @@ class MainActivity : AppCompatActivity() {
                         errorOverlay.bringToFront()
                     }
                 }
+
+                @Deprecated("Deprecated in Java")
+                override fun onReceivedError(
+                    view: WebView,
+                    errorCode: Int,
+                    description: String?,
+                    failingUrl: String?
+                ) {
+                    super.onReceivedError(view, errorCode, description, failingUrl)
+                    if (failingUrl == null || failingUrl == appUrl || failingUrl.startsWith(appUrl)) {
+                        isShowingErrorPage = true
+                        errorDetailsText.text = "${description ?: "Network error"} ($errorCode)"
+                        errorOverlay.visibility = View.VISIBLE
+                        errorOverlay.bringToFront()
+                    }
+                }
             }
 
             webChromeClient = object : WebChromeClient() {
@@ -179,6 +195,7 @@ class MainActivity : AppCompatActivity() {
                 errorDetailsText.text = "جاري إعادة المحاولة..."
                 isShowingErrorPage = false
                 webView.stopLoading()
+                webView.clearCache(false)
                 webView.loadUrl(appUrl)
                 retryButton.postDelayed({ retryButton.isEnabled = true }, 1200)
             }
@@ -239,6 +256,7 @@ class MainActivity : AppCompatActivity() {
                 isShowingErrorPage = false
                 errorOverlay.visibility = View.GONE
                 webView.stopLoading()
+                webView.clearCache(false)
                 webView.loadUrl(appUrl)
             }
         }
@@ -291,4 +309,3 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
-
