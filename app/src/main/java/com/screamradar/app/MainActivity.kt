@@ -3,6 +3,7 @@ package com.screamradar.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -36,7 +37,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var retryButton: Button
     private var isShowingErrorPage = false
 
-    // ScreamRadar // ضع هنا رابط واجهة من Google AI Studio المنشورة
+    // ScreamRadar // ضع هنا رابط الواجهة المنشورة من Google AI Studio
     private val appUrl = "https://screamradar.ai.studio"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,13 +62,14 @@ class MainActivity : AppCompatActivity() {
             settings.domStorageEnabled = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.mediaPlaybackRequiresUserGesture = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.userAgentString = settings.userAgentString.replace("; wv", "")
 
             webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     if (url != null && !url.startsWith("data:text/html")) {
+                        isShowingErrorPage = false
                         errorOverlay.visibility = View.GONE
                     }
                 }
@@ -75,7 +77,6 @@ class MainActivity : AppCompatActivity() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
                     if (url != null && !url.startsWith("data:text/html")) {
-                        isShowingErrorPage = false
                         errorOverlay.visibility = View.GONE
                     }
                 }
@@ -86,13 +87,11 @@ class MainActivity : AppCompatActivity() {
                     error: WebResourceError
                 ) {
                     super.onReceivedError(view, request, error)
-                    if (request.isForMainFrame && !isShowingErrorPage) {
-                        isShowingErrorPage = true
-                        val errorCode = error.errorCode
-                        val description = error.description?.toString() ?: "Network error"
-                        errorDetailsText.text = "$description ($errorCode)"
-                        errorOverlay.visibility = View.VISIBLE
-                        errorOverlay.bringToFront()
+                    if (request.isForMainFrame) {
+                        showErrorOverlay(
+                            description = error.description?.toString() ?: "Network error",
+                            errorCode = error.errorCode
+                        )
                     }
                 }
 
@@ -104,11 +103,13 @@ class MainActivity : AppCompatActivity() {
                     failingUrl: String?
                 ) {
                     super.onReceivedError(view, errorCode, description, failingUrl)
-                    if (failingUrl == null || failingUrl == appUrl || failingUrl.startsWith(appUrl)) {
-                        isShowingErrorPage = true
-                        errorDetailsText.text = "${description ?: "Network error"} ($errorCode)"
-                        errorOverlay.visibility = View.VISIBLE
-                        errorOverlay.bringToFront()
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                        if (failingUrl == null || failingUrl == appUrl || failingUrl.startsWith(appUrl)) {
+                            showErrorOverlay(
+                                description = description ?: "Network error",
+                                errorCode = errorCode
+                            )
+                        }
                     }
                 }
             }
@@ -195,7 +196,6 @@ class MainActivity : AppCompatActivity() {
                 errorDetailsText.text = "جاري إعادة المحاولة..."
                 isShowingErrorPage = false
                 webView.stopLoading()
-                webView.clearCache(false)
                 webView.loadUrl(appUrl)
                 retryButton.postDelayed({ retryButton.isEnabled = true }, 1200)
             }
@@ -209,6 +209,13 @@ class MainActivity : AppCompatActivity() {
         rootLayout.addView(webView)
         rootLayout.addView(errorOverlay)
         setContentView(rootLayout)
+    }
+
+    private fun showErrorOverlay(description: String, errorCode: Int) {
+        isShowingErrorPage = true
+        errorDetailsText.text = "$description ($errorCode)"
+        errorOverlay.visibility = View.VISIBLE
+        errorOverlay.bringToFront()
     }
 
     private fun dp(value: Int): Int =
@@ -227,10 +234,8 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == 101) {
             val granted = grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED
-            if (granted && ::webView.isInitialized) {
-                isShowingErrorPage = false
+            if (granted && ::webView.isInitialized && !isShowingErrorPage) {
                 errorOverlay.visibility = View.GONE
-                webView.loadUrl(appUrl)
             }
         }
     }
@@ -256,7 +261,6 @@ class MainActivity : AppCompatActivity() {
                 isShowingErrorPage = false
                 errorOverlay.visibility = View.GONE
                 webView.stopLoading()
-                webView.clearCache(false)
                 webView.loadUrl(appUrl)
             }
         }
@@ -309,3 +313,4 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
