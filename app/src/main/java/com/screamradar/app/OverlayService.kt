@@ -19,6 +19,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import kotlin.math.abs
 
 class OverlayService : Service() {
 
@@ -95,7 +96,7 @@ class OverlayService : Service() {
         var initialTouchY = 0f
         var moved = false
 
-        bubble.setOnTouchListener { _, event ->
+        bubble.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
@@ -108,7 +109,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) moved = true
+                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
                     params.x = initialX + dx
                     params.y = initialY + dy
                     windowManager.updateViewLayout(bubble, params)
@@ -116,6 +117,7 @@ class OverlayService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
+                        view.performClick()
                         stopSelf()
                     }
                     true
@@ -167,6 +169,7 @@ class OverlayService : Service() {
             windowManager.removeView(it)
         }
         floatingView = null
+        messageTextView = null
         super.onDestroy()
     }
 
