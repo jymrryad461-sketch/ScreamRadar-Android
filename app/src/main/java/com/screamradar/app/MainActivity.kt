@@ -36,8 +36,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var errorDetailsText: TextView
     private lateinit var retryButton: Button
     private var isShowingErrorPage = false
+    private var pendingPermissionRequest: PermissionRequest? = null
 
-    // ScreamRadar // ضع هنا رابط الواجهة المنشورة من Google AI Studio
     private val appUrl = "https://screamradar.ai.studio"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -123,17 +123,21 @@ class MainActivity : AppCompatActivity() {
                             Manifest.permission.RECORD_AUDIO
                         ) == PackageManager.PERMISSION_GRANTED
 
-                        val grantedResources = req.resources.filter { res ->
-                            res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && hasAudioPerm
+                        val audioResources = req.resources.filter { res ->
+                            res == PermissionRequest.RESOURCE_AUDIO_CAPTURE
                         }.toTypedArray()
 
-                        if (grantedResources.isNotEmpty()) {
-                            req.grant(grantedResources)
-                        } else {
+                        if (audioResources.isEmpty()) {
                             req.deny()
-                            if (!hasAudioPerm) {
-                                requestAudioPermissionIfNeeded()
-                            }
+                            return@runOnUiThread
+                        }
+
+                        if (hasAudioPerm) {
+                            req.grant(audioResources)
+                        } else {
+                            pendingPermissionRequest?.deny()
+                            pendingPermissionRequest = req
+                            requestAudioPermissionIfNeeded()
                         }
                     }
                 }
@@ -201,10 +205,33 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val openBrowserButton = Button(this).apply {
+            text = "فتح في المتصفح"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            isAllCaps = false
+            setPadding(dp(24), dp(10), dp(24), dp(10))
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+            }
+            layoutParams = params
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#27272A"))
+            }
+            setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(appUrl)))
+            }
+        }
+
         errorOverlay.addView(titleText)
         errorOverlay.addView(subtitleText)
         errorOverlay.addView(errorDetailsText)
         errorOverlay.addView(retryButton)
+        errorOverlay.addView(openBrowserButton)
 
         rootLayout.addView(webView)
         rootLayout.addView(errorOverlay)
@@ -234,6 +261,22 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == 101) {
             val granted = grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingPermissionRequest?.let { req ->
+                if (granted) {
+                    val audioResources = req.resources.filter {
+                        it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                    }.toTypedArray()
+                    if (audioResources.isNotEmpty()) {
+                        req.grant(audioResources)
+                    } else {
+                        req.deny()
+                    }
+                } else {
+                    req.deny()
+                }
+            }
+            pendingPermissionRequest = null
+
             if (granted && ::webView.isInitialized && !isShowingErrorPage) {
                 errorOverlay.visibility = View.GONE
             }
@@ -252,6 +295,30 @@ class MainActivity : AppCompatActivity() {
                 101
             )
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (::webView.isInitialized) {
+            webView.onPause()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+        }
+    }
+
+    override fun onDestroy() {
+        pendingPermissionRequest?.deny()
+        pendingPermissionRequest = null
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.destroy()
+        }
+        super.onDestroy()
     }
 
     inner class AndroidBridge {
@@ -313,4 +380,3 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
-
