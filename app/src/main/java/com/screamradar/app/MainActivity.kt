@@ -27,6 +27,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -119,10 +120,20 @@ class MainActivity : AppCompatActivity() {
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                     val msg = consoleMessage ?: return super.onConsoleMessage(consoleMessage)
+                    val text = msg.message() ?: ""
                     Log.e(
                         "ScreamRadarWebView",
-                        "[${msg.messageLevel()}] ${msg.message()} (${msg.sourceId()}:${msg.lineNumber()})"
+                        "[${msg.messageLevel()}] $text (${msg.sourceId()}:${msg.lineNumber()})"
                     )
+                    if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR && text.isNotBlank()) {
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@MainActivity,
+                                text.take(120),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                     return super.onConsoleMessage(consoleMessage)
                 }
 
