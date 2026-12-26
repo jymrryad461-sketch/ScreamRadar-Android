@@ -137,8 +137,8 @@ class AudioCaptureService : Service() {
 
     private fun triggerOverlay(message: String) {
         val overlayIntent = Intent(this, OverlayService::class.java).apply {
-            putExtra("message", message)
-            putExtra("reaction_text", message)
+            putExtra(OverlayService.EXTRA_MESSAGE, message)
+            putExtra(OverlayService.EXTRA_LANG, "AR")
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
