@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -30,22 +31,38 @@ class AudioCaptureService : Service() {
     private val screamThresholdRms = 6500.0
     private val cooldownMs = 3500L
 
-    private val reactions = listOf(
-        "فجعتني يابايخ!",
-        "أعصابك، هذا صوت ولا إنذار غارة؟",
-        "اللعبة شافتك خفت وبدأت تضحك.",
-        "حسّاس زيادة اليوم، خفّف الصرخة."
+    private val reactionsByLang = mapOf(
+        "AR" to listOf(
+            "فجعتني يابايخ!",
+            "أعصابك، هذا صوت ولا إنذار غارة؟",
+            "اللعبة شافتك خفت وبدأت تضحك.",
+            "حسّاس زيادة اليوم، خفّف الصرخة."
+        ),
+        "EN" to listOf(
+            "Whoa, you startled me!",
+            "Easy there, was that a scream or a siren?",
+            "The game saw you jump and started laughing.",
+            "Extra sensitive today, tone it down."
+        )
     )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        intent?.getStringExtra(OverlayService.EXTRA_LANG)?.let { incomingLang ->
+            saveLanguage(this, incomingLang)
+        }
+
         when (intent?.action) {
             ACTION_STOP -> {
                 stopCapture()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_SET_LANG -> {
+                updateNotificationIfRunning()
+                return START_STICKY
             }
             else -> {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
@@ -61,6 +78,13 @@ class AudioCaptureService : Service() {
         }
     }
 
+    private fun currentLang(): String = getSavedLanguage(this)
+
+    private fun pickReaction(lang: String): String {
+        val list = reactionsByLang[lang] ?: reactionsByLang["AR"].orEmpty()
+        return if (list.isNotEmpty()) list.random() else "Scream detected!"
+    }
+
     private fun startForegroundWithType() {
         createNotificationChannel()
         val notification = buildNotification()
@@ -74,6 +98,12 @@ class AudioCaptureService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun updateNotificationIfRunning() {
+        if (!isRunning) return
+        val manager = getSystemService(NotificationManager::class.java)
+        manager?.notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun startCapture() {
@@ -119,7 +149,8 @@ class AudioCaptureService : Service() {
                     val now = System.currentTimeMillis()
                     if (rms >= screamThresholdRms && now - lastTriggerTime > cooldownMs) {
                         lastTriggerTime = now
-                        triggerOverlay(reactions.random())
+                        val lang = currentLang()
+                        triggerOverlay(pickReaction(lang), lang)
                     }
                 }
             }
@@ -135,10 +166,10 @@ class AudioCaptureService : Service() {
         return sqrt(sum / readCount)
     }
 
-    private fun triggerOverlay(message: String) {
+    private fun triggerOverlay(message: String, lang: String) {
         val overlayIntent = Intent(this, OverlayService::class.java).apply {
             putExtra(OverlayService.EXTRA_MESSAGE, message)
-            putExtra(OverlayService.EXTRA_LANG, "AR")
+            putExtra(OverlayService.EXTRA_LANG, lang)
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -184,9 +215,17 @@ class AudioCaptureService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val isEn = currentLang() == "EN"
+        val title = if (isEn) "ScreamRadar" else "ScreamRadar"
+        val text = if (isEn) {
+            "Microphone monitoring is active for scream detection"
+        } else {
+            "مراقبة الميكروفون نشطة لالتقاط الصرخات"
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("ScreamRadar")
-            .setContentText("مراقبة الميكروفون نشطة لالتقاط الصرخات")
+            .setContentTitle(title)
+            .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .build()
@@ -199,7 +238,24 @@ class AudioCaptureService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.screamradar.app.STOP_AUDIO_CAPTURE"
+        const val ACTION_SET_LANG = "com.screamradar.app.SET_LANG"
+        private const val PREFS_NAME = "screamradar_prefs"
+        private const val KEY_LANG = "app_lang"
         private const val CHANNEL_ID = "scream_radar_audio_channel"
         private const val NOTIFICATION_ID = 2001
+
+        fun saveLanguage(context: Context, lang: String) {
+            val normalized = if (lang.equals("EN", ignoreCase = true)) "EN" else "AR"
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LANG, normalized)
+                .apply()
+        }
+
+        fun getSavedLanguage(context: Context): String {
+            val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_LANG, "AR") ?: "AR"
+            return if (saved.equals("EN", ignoreCase = true)) "EN" else "AR"
+        }
     }
 }
