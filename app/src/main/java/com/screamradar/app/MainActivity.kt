@@ -38,7 +38,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var errorOverlay: LinearLayout
     private lateinit var errorDetailsText: TextView
     private lateinit var retryButton: Button
+    private lateinit var radarToggleButton: Button
+    private lateinit var overlayPermButton: Button
     private var isShowingErrorPage = false
+    private var isRadarRunning = false
     private var pendingPermissionRequest: PermissionRequest? = null
 
     private val appUrl = "https://screamradar.ai.studio"
@@ -47,7 +50,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         WebView.setWebContentsDebuggingEnabled(true)
-        requestAudioPermissionIfNeeded()
+        requestRequiredPermissionsIfNeeded()
 
         val rootLayout = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -57,10 +60,73 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#111111"))
         }
 
-        webView = WebView(this).apply {
+        val contentColumn = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val controlBar = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#18181B"))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        radarToggleButton = Button(this).apply {
+            text = "تشغيل الرادار"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            }
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#E11D48"))
+            }
+            setOnClickListener {
+                if (isRadarRunning) {
+                    stopRadarService()
+                } else {
+                    startRadarService()
+                }
+            }
+        }
+
+        overlayPermButton = Button(this).apply {
+            text = "إذن الظهور"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#27272A"))
+            }
+            setOnClickListener {
+                requestOverlayPermissionIfNeeded()
+            }
+        }
+
+        controlBar.addView(radarToggleButton)
+        controlBar.addView(overlayPermButton)
+
+        webView = WebView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
             )
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -159,7 +225,7 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             pendingPermissionRequest?.deny()
                             pendingPermissionRequest = req
-                            requestAudioPermissionIfNeeded()
+                            requestRequiredPermissionsIfNeeded()
                         }
                     }
                 }
@@ -168,6 +234,9 @@ class MainActivity : AppCompatActivity() {
             addJavascriptInterface(AndroidBridge(), "AndroidBridge")
             loadUrl(appUrl)
         }
+
+        contentColumn.addView(controlBar)
+        contentColumn.addView(webView)
 
         errorOverlay = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -255,9 +324,64 @@ class MainActivity : AppCompatActivity() {
         errorOverlay.addView(retryButton)
         errorOverlay.addView(openBrowserButton)
 
-        rootLayout.addView(webView)
+        rootLayout.addView(contentColumn)
         rootLayout.addView(errorOverlay)
         setContentView(rootLayout)
+        updateOverlayButtonState()
+    }
+
+    private fun startRadarService() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestRequiredPermissionsIfNeeded()
+            Toast.makeText(this, "يرجى السماح بصلاحية الميكروفون أولاً", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            requestOverlayPermissionIfNeeded()
+            Toast.makeText(this, "يرجى تفعيل إذن الظهور فوق التطبيقات", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val intent = Intent(this, AudioCaptureService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        isRadarRunning = true
+        radarToggleButton.text = "إيقاف الرادار"
+        Toast.makeText(this, "تم تشغيل خدمة التقاط الصوت", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopRadarService() {
+        val intent = Intent(this, AudioCaptureService::class.java).apply {
+            action = AudioCaptureService.ACTION_STOP
+        }
+        startService(intent)
+        isRadarRunning = false
+        radarToggleButton.text = "تشغيل الرادار"
+        Toast.makeText(this, "تم إيقاف خدمة التقاط الصوت", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun requestOverlayPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } else {
+            Toast.makeText(this, "إذن الظهور العائم مفعّل", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun updateOverlayButtonState() {
+        if (!::overlayPermButton.isInitialized) return
+        val enabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+        overlayPermButton.text = if (enabled) "الظهور مفعّل" else "إذن الظهور"
     }
 
     private fun showErrorOverlay(description: String, errorCode: Int) {
@@ -281,8 +405,11 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 101) {
-            val granted = grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val audioIndex = permissions.indexOf(Manifest.permission.RECORD_AUDIO)
+            val granted = audioIndex >= 0 &&
+                grantResults.size > audioIndex &&
+                grantResults[audioIndex] == PackageManager.PERMISSION_GRANTED
+
             pendingPermissionRequest?.let { req ->
                 if (granted) {
                     val audioResources = req.resources.filter {
@@ -305,17 +432,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun requestAudioPermissionIfNeeded() {
-        if (ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.RECORD_AUDIO
-            ) != PackageManager.PERMISSION_GRANTED
+    private fun requestRequiredPermissionsIfNeeded() {
+        val needed = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
         ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                101
-            )
+            needed.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (needed.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 101)
         }
     }
 
@@ -328,6 +459,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateOverlayButtonState()
         if (::webView.isInitialized) {
             webView.onResume()
         }
@@ -357,15 +489,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun requestOverlayPermission() {
             runOnUiThread {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                    !Settings.canDrawOverlays(this@MainActivity)
-                ) {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                    startActivity(intent)
-                }
+                requestOverlayPermissionIfNeeded()
             }
         }
 
@@ -375,7 +499,7 @@ class MainActivity : AppCompatActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
                     !Settings.canDrawOverlays(this@MainActivity)
                 ) {
-                    requestOverlayPermission()
+                    requestOverlayPermissionIfNeeded()
                     return@runOnUiThread
                 }
 
