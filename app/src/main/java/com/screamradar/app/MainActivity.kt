@@ -39,15 +39,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var errorDetailsText: TextView
     private lateinit var retryButton: Button
     private lateinit var radarToggleButton: Button
+    private lateinit var langToggleButton: Button
     private lateinit var overlayPermButton: Button
     private var isShowingErrorPage = false
     private var isRadarRunning = false
+    private var currentLang = "AR"
     private var pendingPermissionRequest: PermissionRequest? = null
 
     private val appUrl = "https://screamradar.ai.studio"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        currentLang = AudioCaptureService.getSavedLanguage(this)
 
         WebView.setWebContentsDebuggingEnabled(true)
         requestRequiredPermissionsIfNeeded()
@@ -101,6 +105,27 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        langToggleButton = Button(this).apply {
+            text = currentLang
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = dp(6)
+            }
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#3F3F46"))
+            }
+            setOnClickListener {
+                val nextLang = if (currentLang == "AR") "EN" else "AR"
+                applyLanguage(nextLang)
+            }
+        }
+
         overlayPermButton = Button(this).apply {
             text = "إذن الظهور"
             setTextColor(Color.WHITE)
@@ -120,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         controlBar.addView(radarToggleButton)
+        controlBar.addView(langToggleButton)
         controlBar.addView(overlayPermButton)
 
         webView = WebView(this).apply {
@@ -330,6 +356,30 @@ class MainActivity : AppCompatActivity() {
         updateOverlayButtonState()
     }
 
+    private fun applyLanguage(lang: String) {
+        val normalized = if (lang.equals("EN", ignoreCase = true)) "EN" else "AR"
+        currentLang = normalized
+        AudioCaptureService.saveLanguage(this, normalized)
+        if (::langToggleButton.isInitialized) {
+            langToggleButton.text = normalized
+        }
+
+        val intent = Intent(this, AudioCaptureService::class.java).apply {
+            action = AudioCaptureService.ACTION_SET_LANG
+            putExtra(OverlayService.EXTRA_LANG, normalized)
+        }
+        try {
+            startService(intent)
+        } catch (_: Exception) {
+        }
+
+        Toast.makeText(
+            this,
+            if (normalized == "EN") "Language set to English" else "تم ضبط اللغة على العربية",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     private fun startRadarService() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
@@ -345,7 +395,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val intent = Intent(this, AudioCaptureService::class.java)
+        val intent = Intent(this, AudioCaptureService::class.java).apply {
+            putExtra(OverlayService.EXTRA_LANG, currentLang)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)
         } else {
@@ -483,6 +535,13 @@ class MainActivity : AppCompatActivity() {
                 errorOverlay.visibility = View.GONE
                 webView.stopLoading()
                 webView.loadUrl(appUrl)
+            }
+        }
+
+        @JavascriptInterface
+        fun setLanguage(lang: String) {
+            runOnUiThread {
+                applyLanguage(lang)
             }
         }
 
