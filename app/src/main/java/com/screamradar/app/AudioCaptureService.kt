@@ -28,7 +28,6 @@ class AudioCaptureService : Service() {
     private val sampleRate = 16000
     private val channelConfig = AudioFormat.CHANNEL_IN_MONO
     private val audioFormat = AudioFormat.ENCODING_PCM_16BIT
-    private val screamThresholdRms = 6500.0
     private val cooldownMs = 3500L
 
     private val reactionsByLang = mapOf(
@@ -52,6 +51,10 @@ class AudioCaptureService : Service() {
         intent?.getStringExtra(OverlayService.EXTRA_LANG)?.let { incomingLang ->
             saveLanguage(this, incomingLang)
         }
+        if (intent?.hasExtra(EXTRA_THRESHOLD_RMS) == true) {
+            val incomingThreshold = intent.getDoubleExtra(EXTRA_THRESHOLD_RMS, DEFAULT_THRESHOLD_RMS)
+            saveThresholdRms(this, incomingThreshold)
+        }
 
         when (intent?.action) {
             ACTION_STOP -> {
@@ -62,6 +65,9 @@ class AudioCaptureService : Service() {
             }
             ACTION_SET_LANG -> {
                 updateNotificationIfRunning()
+                return START_STICKY
+            }
+            ACTION_SET_THRESHOLD -> {
                 return START_STICKY
             }
             else -> {
@@ -146,8 +152,9 @@ class AudioCaptureService : Service() {
                 val readCount = recorder.read(buffer, 0, buffer.size)
                 if (readCount > 0) {
                     val rms = calculateRms(buffer, readCount)
+                    val threshold = getSavedThresholdRms(this@AudioCaptureService)
                     val now = System.currentTimeMillis()
-                    if (rms >= screamThresholdRms && now - lastTriggerTime > cooldownMs) {
+                    if (rms >= threshold && now - lastTriggerTime > cooldownMs) {
                         lastTriggerTime = now
                         val lang = currentLang()
                         triggerOverlay(pickReaction(lang), lang)
@@ -216,7 +223,7 @@ class AudioCaptureService : Service() {
 
     private fun buildNotification(): Notification {
         val isEn = currentLang() == "EN"
-        val title = if (isEn) "ScreamRadar" else "ScreamRadar"
+        val title = "ScreamRadar"
         val text = if (isEn) {
             "Microphone monitoring is active for scream detection"
         } else {
@@ -239,8 +246,13 @@ class AudioCaptureService : Service() {
     companion object {
         const val ACTION_STOP = "com.screamradar.app.STOP_AUDIO_CAPTURE"
         const val ACTION_SET_LANG = "com.screamradar.app.SET_LANG"
+        const val ACTION_SET_THRESHOLD = "com.screamradar.app.SET_THRESHOLD"
+        const val EXTRA_THRESHOLD_RMS = "extra_threshold_rms"
+        const val DEFAULT_THRESHOLD_RMS = 14000.0
+
         private const val PREFS_NAME = "screamradar_prefs"
         private const val KEY_LANG = "app_lang"
+        private const val KEY_THRESHOLD_RMS = "scream_threshold_rms"
         private const val CHANNEL_ID = "scream_radar_audio_channel"
         private const val NOTIFICATION_ID = 2001
 
@@ -256,6 +268,19 @@ class AudioCaptureService : Service() {
             val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_LANG, "AR") ?: "AR"
             return if (saved.equals("EN", ignoreCase = true)) "EN" else "AR"
+        }
+
+        fun saveThresholdRms(context: Context, threshold: Double) {
+            val clamped = threshold.coerceIn(7000.0, 28000.0)
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putFloat(KEY_THRESHOLD_RMS, clamped.toFloat())
+                .apply()
+        }
+
+        fun getSavedThresholdRms(context: Context): Double {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getFloat(KEY_THRESHOLD_RMS, DEFAULT_THRESHOLD_RMS.toFloat()).toDouble()
         }
     }
 }
