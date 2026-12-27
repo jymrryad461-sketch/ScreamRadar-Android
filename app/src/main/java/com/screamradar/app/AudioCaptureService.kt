@@ -23,6 +23,7 @@ class AudioCaptureService : Service() {
     private var audioRecord: AudioRecord? = null
     private var captureThread: Thread? = null
     @Volatile private var isRunning = false
+    @Volatile private var currentThresholdRms = DEFAULT_THRESHOLD_RMS
     private var lastTriggerTime = 0L
 
     private val sampleRate = 16000
@@ -47,13 +48,20 @@ class AudioCaptureService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        currentThresholdRms = getSavedThresholdRms(this)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.getStringExtra(OverlayService.EXTRA_LANG)?.let { incomingLang ->
             saveLanguage(this, incomingLang)
         }
         if (intent?.hasExtra(EXTRA_THRESHOLD_RMS) == true) {
-            val incomingThreshold = intent.getDoubleExtra(EXTRA_THRESHOLD_RMS, DEFAULT_THRESHOLD_RMS)
-            saveThresholdRms(this, incomingThreshold)
+            val incomingThreshold = intent.getDoubleExtra(EXTRA_THRESHOLD_RMS, currentThresholdRms)
+            val clamped = incomingThreshold.coerceIn(7000.0, 28000.0)
+            currentThresholdRms = clamped
+            saveThresholdRms(this, clamped)
         }
 
         when (intent?.action) {
@@ -77,6 +85,7 @@ class AudioCaptureService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                currentThresholdRms = getSavedThresholdRms(this)
                 startForegroundWithType()
                 startCapture()
                 return START_STICKY
@@ -152,7 +161,7 @@ class AudioCaptureService : Service() {
                 val readCount = recorder.read(buffer, 0, buffer.size)
                 if (readCount > 0) {
                     val rms = calculateRms(buffer, readCount)
-                    val threshold = getSavedThresholdRms(this@AudioCaptureService)
+                    val threshold = currentThresholdRms
                     val now = System.currentTimeMillis()
                     if (rms >= threshold && now - lastTriggerTime > cooldownMs) {
                         lastTriggerTime = now
