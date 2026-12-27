@@ -3,29 +3,19 @@ package com.screamradar.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.webkit.ConsoleMessage
-import android.webkit.JavascriptInterface
-import android.webkit.PermissionRequest
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -34,54 +24,56 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
-    private lateinit var errorOverlay: LinearLayout
-    private lateinit var errorDetailsText: TextView
-    private lateinit var retryButton: Button
     private lateinit var radarToggleButton: Button
     private lateinit var langToggleButton: Button
     private lateinit var overlayPermButton: Button
-    private var isShowingErrorPage = false
+    private lateinit var statusText: TextView
+    private lateinit var thresholdValueText: TextView
+    private lateinit var sensitivitySeekBar: SeekBar
+
     private var isRadarRunning = false
     private var currentLang = "AR"
-    private var pendingPermissionRequest: PermissionRequest? = null
+    private var currentThreshold = AudioCaptureService.DEFAULT_THRESHOLD_RMS
 
-    private val appUrl = "https://screamradar.ai.studio"
+    private val minThreshold = 7000
+    private val maxThreshold = 28000
+    private val stepThreshold = 500
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         currentLang = AudioCaptureService.getSavedLanguage(this)
-
-        WebView.setWebContentsDebuggingEnabled(true)
+        currentThreshold = AudioCaptureService.getSavedThresholdRms(this)
         requestRequiredPermissionsIfNeeded()
 
-        val rootLayout = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(Color.parseColor("#111111"))
+        val scrollView = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0F0F14"))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
-        val contentColumn = LinearLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(24))
         }
 
-        val controlBar = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+        val headerTitle = TextView(this).apply {
+            text = "ScreamRadar"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+        }
+
+        val headerSubtitle = TextView(this).apply {
+            text = "تحكم مباشر في الرادار، اللغة، وحساسية الصراخ"
+            setTextColor(Color.parseColor("#A1A1AA"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(0, dp(4), 0, dp(16))
+        }
+
+        val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#18181B"))
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = cardDrawable("#18181B", "#27272A", 14f)
         }
 
         radarToggleButton = Button(this).apply {
@@ -92,16 +84,9 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(6)
             }
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#E11D48"))
-            }
+            background = cardDrawable("#E11D48", "#FB7185", 10f)
             setOnClickListener {
-                if (isRadarRunning) {
-                    stopRadarService()
-                } else {
-                    startRadarService()
-                }
+                if (isRadarRunning) stopRadarService() else startRadarService()
             }
         }
 
@@ -110,19 +95,15 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             isAllCaps = false
+            background = cardDrawable("#3F3F46", "#52525B", 10f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 marginEnd = dp(6)
             }
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#3F3F46"))
-            }
             setOnClickListener {
-                val nextLang = if (currentLang == "AR") "EN" else "AR"
-                applyLanguage(nextLang)
+                applyLanguage(if (currentLang == "AR") "EN" else "AR")
             }
         }
 
@@ -131,238 +112,195 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             isAllCaps = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#27272A"))
-            }
-            setOnClickListener {
-                requestOverlayPermissionIfNeeded()
-            }
+            background = cardDrawable("#27272A", "#3F3F46", 10f)
+            setOnClickListener { requestOverlayPermissionIfNeeded() }
         }
 
-        controlBar.addView(radarToggleButton)
-        controlBar.addView(langToggleButton)
-        controlBar.addView(overlayPermButton)
+        topBar.addView(radarToggleButton)
+        topBar.addView(langToggleButton)
+        topBar.addView(overlayPermButton)
 
-        webView = WebView(this).apply {
+        val statusCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = cardDrawable("#16161D", "#2E2E3A", 14f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-
-            webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                    super.onPageStarted(view, url, favicon)
-                    if (url != null && !url.startsWith("data:text/html")) {
-                        isShowingErrorPage = false
-                        errorOverlay.visibility = View.GONE
-                    }
-                }
-
-                override fun onPageFinished(view: WebView, url: String?) {
-                    super.onPageFinished(view, url)
-                    if (url != null && !url.startsWith("data:text/html")) {
-                        errorOverlay.visibility = View.GONE
-                    }
-                }
-
-                override fun onReceivedError(
-                    view: WebView,
-                    request: WebResourceRequest,
-                    error: WebResourceError
-                ) {
-                    super.onReceivedError(view, request, error)
-                    if (request.isForMainFrame) {
-                        showErrorOverlay(
-                            description = error.description?.toString() ?: "Network error",
-                            errorCode = error.errorCode
-                        )
-                    }
-                }
-
-                @Deprecated("Deprecated in Java")
-                override fun onReceivedError(
-                    view: WebView,
-                    errorCode: Int,
-                    description: String?,
-                    failingUrl: String?
-                ) {
-                    super.onReceivedError(view, errorCode, description, failingUrl)
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                        if (failingUrl == null || failingUrl == appUrl || failingUrl.startsWith(appUrl)) {
-                            showErrorOverlay(
-                                description = description ?: "Network error",
-                                errorCode = errorCode
-                            )
-                        }
-                    }
-                }
-            }
-
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                    val msg = consoleMessage ?: return super.onConsoleMessage(consoleMessage)
-                    val text = msg.message() ?: ""
-                    Log.e(
-                        "ScreamRadarWebView",
-                        "[${msg.messageLevel()}] $text (${msg.sourceId()}:${msg.lineNumber()})"
-                    )
-                    if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR && text.isNotBlank()) {
-                        runOnUiThread {
-                            Toast.makeText(
-                                this@MainActivity,
-                                text.take(120),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
-                    return super.onConsoleMessage(consoleMessage)
-                }
-
-                override fun onPermissionRequest(request: PermissionRequest?) {
-                    val req = request ?: return
-                    runOnUiThread {
-                        val hasAudioPerm = ContextCompat.checkSelfPermission(
-                            this@MainActivity,
-                            Manifest.permission.RECORD_AUDIO
-                        ) == PackageManager.PERMISSION_GRANTED
-
-                        val audioResources = req.resources.filter { res ->
-                            res == PermissionRequest.RESOURCE_AUDIO_CAPTURE
-                        }.toTypedArray()
-
-                        if (audioResources.isEmpty()) {
-                            req.deny()
-                            return@runOnUiThread
-                        }
-
-                        if (hasAudioPerm) {
-                            req.grant(audioResources)
-                        } else {
-                            pendingPermissionRequest?.deny()
-                            pendingPermissionRequest = req
-                            requestRequiredPermissionsIfNeeded()
-                        }
-                    }
-                }
-            }
-
-            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-            loadUrl(appUrl)
-        }
-
-        contentColumn.addView(controlBar)
-        contentColumn.addView(webView)
-
-        errorOverlay = LinearLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#111111"))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
-            visibility = View.GONE
-            isClickable = true
-            isFocusable = true
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-
-        val titleText = TextView(this).apply {
-            text = "تعذر تحميل ScreamRadar"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            gravity = Gravity.CENTER
-        }
-
-        val subtitleText = TextView(this).apply {
-            text = "تحقق من استقرار الإنترنت أو DNS ثم أعد المحاولة."
-            setTextColor(Color.parseColor("#D1D5DB"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
-        }
-
-        errorDetailsText = TextView(this).apply {
-            setTextColor(Color.parseColor("#FF6B6B"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            gravity = Gravity.CENTER
-            textDirection = View.TEXT_DIRECTION_LTR
-            setPadding(0, dp(10), 0, dp(20))
-        }
-
-        retryButton = Button(this).apply {
-            text = "إعادة المحاولة"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            isAllCaps = false
-            setPadding(dp(28), dp(12), dp(28), dp(12))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#E11D48"))
-            }
-            setOnClickListener {
-                retryButton.isEnabled = false
-                errorDetailsText.text = "جاري إعادة المحاولة..."
-                isShowingErrorPage = false
-                webView.stopLoading()
-                webView.loadUrl(appUrl)
-                retryButton.postDelayed({ retryButton.isEnabled = true }, 1200)
-            }
-        }
-
-        val openBrowserButton = Button(this).apply {
-            text = "فتح في المتصفح"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            isAllCaps = false
-            setPadding(dp(24), dp(10), dp(24), dp(10))
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-            }
-            layoutParams = params
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#27272A"))
-            }
-            setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(appUrl)))
-            }
+            ).apply { topMargin = dp(14) }
         }
 
-        errorOverlay.addView(titleText)
-        errorOverlay.addView(subtitleText)
-        errorOverlay.addView(errorDetailsText)
-        errorOverlay.addView(retryButton)
-        errorOverlay.addView(openBrowserButton)
+        statusText = TextView(this).apply {
+            text = "الحالة: متوقف"
+            setTextColor(Color.parseColor("#F4F4F5"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        }
 
-        rootLayout.addView(contentColumn)
-        rootLayout.addView(errorOverlay)
-        setContentView(rootLayout)
+        val statusHint = TextView(this).apply {
+            text = "الفقاعة تظهر فقط عند تجاوز عتبة الصراخ المحددة أدناه."
+            setTextColor(Color.parseColor("#A1A1AA"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(0, dp(4), 0, 0)
+        }
+
+        statusCard.addView(statusText)
+        statusCard.addView(statusHint)
+
+        val sensitivityCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = cardDrawable("#16161D", "#2E2E3A", 14f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
+        }
+
+        val sensHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val sensLabel = TextView(this).apply {
+            text = "حساسية الصوت (عتبة الصراخ)"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        thresholdValueText = TextView(this).apply {
+            setTextColor(Color.parseColor("#FF3B5C"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        }
+
+        sensHeader.addView(sensLabel)
+        sensHeader.addView(thresholdValueText)
+
+        val totalSteps = (maxThreshold - minThreshold) / stepThreshold
+        sensitivitySeekBar = SeekBar(this).apply {
+            max = totalSteps
+            progress = thresholdToProgress(currentThreshold)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = progressToThreshold(progress)
+                    updateThresholdLabel(value)
+                    if (fromUser) {
+                        applyThreshold(value, notifyToast = false)
+                    }
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val value = progressToThreshold(seekBar?.progress ?: 0)
+                    applyThreshold(value, notifyToast = true)
+                }
+            })
+        }
+
+        val presetsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+
+        fun addPresetButton(label: String, rmsValue: Double) {
+            val btn = Button(this).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                isAllCaps = false
+                background = cardDrawable("#27272A", "#3F3F46", 8f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(4)
+                }
+                setOnClickListener {
+                    sensitivitySeekBar.progress = thresholdToProgress(rmsValue)
+                    applyThreshold(rmsValue, notifyToast = true)
+                }
+            }
+            presetsRow.addView(btn)
+        }
+
+        addPresetButton("صراخ قوي", 18000.0)
+        addPresetButton("متوازن (موصى)", 14000.0)
+        addPresetButton("أعلى حساسية", 10000.0)
+
+        sensitivityCard.addView(sensHeader)
+        sensitivityCard.addView(sensitivitySeekBar)
+        sensitivityCard.addView(presetsRow)
+
+        val testBubbleButton = Button(this).apply {
+            text = "اختبار الفقاعة العائمة"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            isAllCaps = false
+            background = cardDrawable("#27272A", "#FF3B5C", 12f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
+            setOnClickListener { triggerTestBubble() }
+        }
+
+        updateThresholdLabel(currentThreshold)
+
+        root.addView(headerTitle)
+        root.addView(headerSubtitle)
+        root.addView(topBar)
+        root.addView(statusCard)
+        root.addView(sensitivityCard)
+        root.addView(testBubbleButton)
+
+        scrollView.addView(root)
+        setContentView(scrollView)
         updateOverlayButtonState()
+    }
+
+    private fun thresholdToProgress(value: Double): Int =
+        ((value.toInt().coerceIn(minThreshold, maxThreshold) - minThreshold) / stepThreshold)
+
+    private fun progressToThreshold(progress: Int): Double =
+        (minThreshold + progress * stepThreshold).toDouble()
+
+    private fun updateThresholdLabel(value: Double) {
+        val levelName = when {
+            value >= 18000.0 -> "صراخ قوي جداً"
+            value >= 13000.0 -> "عالي (يتجاهل الكلام)"
+            else -> "متوسط"
+        }
+        thresholdValueText.text = "${value.toInt()} • $levelName"
+    }
+
+    private fun applyThreshold(value: Double, notifyToast: Boolean) {
+        currentThreshold = value
+        AudioCaptureService.saveThresholdRms(this, value)
+        if (isRadarRunning) {
+            statusText.text = "الحالة: الرادار نشط (عتبة ${currentThreshold.toInt()})"
+        }
+        val intent = Intent(this, AudioCaptureService::class.java).apply {
+            action = AudioCaptureService.ACTION_SET_THRESHOLD
+            putExtra(AudioCaptureService.EXTRA_THRESHOLD_RMS, value)
+        }
+        try {
+            startService(intent)
+        } catch (_: Exception) {
+        }
+        if (notifyToast) {
+            Toast.makeText(this, "تم ضبط عتبة الصراخ: ${value.toInt()}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun applyLanguage(lang: String) {
         val normalized = if (lang.equals("EN", ignoreCase = true)) "EN" else "AR"
         currentLang = normalized
         AudioCaptureService.saveLanguage(this, normalized)
-        if (::langToggleButton.isInitialized) {
-            langToggleButton.text = normalized
-        }
+        langToggleButton.text = normalized
 
         val intent = Intent(this, AudioCaptureService::class.java).apply {
             action = AudioCaptureService.ACTION_SET_LANG
@@ -388,7 +326,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "يرجى السماح بصلاحية الميكروفون أولاً", Toast.LENGTH_SHORT).show()
             return
         }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             requestOverlayPermissionIfNeeded()
             Toast.makeText(this, "يرجى تفعيل إذن الظهور فوق التطبيقات", Toast.LENGTH_SHORT).show()
@@ -397,6 +334,7 @@ class MainActivity : AppCompatActivity() {
 
         val intent = Intent(this, AudioCaptureService::class.java).apply {
             putExtra(OverlayService.EXTRA_LANG, currentLang)
+            putExtra(AudioCaptureService.EXTRA_THRESHOLD_RMS, currentThreshold)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)
@@ -405,6 +343,7 @@ class MainActivity : AppCompatActivity() {
         }
         isRadarRunning = true
         radarToggleButton.text = "إيقاف الرادار"
+        statusText.text = "الحالة: الرادار نشط (عتبة ${currentThreshold.toInt()})"
         Toast.makeText(this, "تم تشغيل خدمة التقاط الصوت", Toast.LENGTH_SHORT).show()
     }
 
@@ -415,73 +354,40 @@ class MainActivity : AppCompatActivity() {
         startService(intent)
         isRadarRunning = false
         radarToggleButton.text = "تشغيل الرادار"
+        statusText.text = "الحالة: متوقف"
         Toast.makeText(this, "تم إيقاف خدمة التقاط الصوت", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun triggerTestBubble() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            requestOverlayPermissionIfNeeded()
+            return
+        }
+        val sample = if (currentLang == "EN") "Test scream alert!" else "اختبار تنبيه الصراخ!"
+        val intent = Intent(this, OverlayService::class.java).apply {
+            putExtra(OverlayService.EXTRA_MESSAGE, sample)
+            putExtra(OverlayService.EXTRA_LANG, currentLang)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
     }
 
     private fun requestOverlayPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             )
-            startActivity(intent)
         } else {
             Toast.makeText(this, "إذن الظهور العائم مفعّل", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun updateOverlayButtonState() {
-        if (!::overlayPermButton.isInitialized) return
         val enabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
         overlayPermButton.text = if (enabled) "الظهور مفعّل" else "إذن الظهور"
-    }
-
-    private fun showErrorOverlay(description: String, errorCode: Int) {
-        isShowingErrorPage = true
-        errorDetailsText.text = "$description ($errorCode)"
-        errorOverlay.visibility = View.VISIBLE
-        errorOverlay.bringToFront()
-    }
-
-    private fun dp(value: Int): Int =
-        TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value.toFloat(),
-            resources.displayMetrics
-        ).toInt()
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 101) {
-            val audioIndex = permissions.indexOf(Manifest.permission.RECORD_AUDIO)
-            val granted = audioIndex >= 0 &&
-                grantResults.size > audioIndex &&
-                grantResults[audioIndex] == PackageManager.PERMISSION_GRANTED
-
-            pendingPermissionRequest?.let { req ->
-                if (granted) {
-                    val audioResources = req.resources.filter {
-                        it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
-                    }.toTypedArray()
-                    if (audioResources.isNotEmpty()) {
-                        req.grant(audioResources)
-                    } else {
-                        req.deny()
-                    }
-                } else {
-                    req.deny()
-                }
-            }
-            pendingPermissionRequest = null
-
-            if (granted && ::webView.isInitialized && !isShowingErrorPage) {
-                errorOverlay.visibility = View.GONE
-            }
-        }
     }
 
     private fun requestRequiredPermissionsIfNeeded() {
@@ -502,86 +408,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onPause() {
-        super.onPause()
-        if (::webView.isInitialized) {
-            webView.onPause()
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         updateOverlayButtonState()
-        if (::webView.isInitialized) {
-            webView.onResume()
-        }
     }
 
-    override fun onDestroy() {
-        pendingPermissionRequest?.deny()
-        pendingPermissionRequest = null
-        if (::webView.isInitialized) {
-            webView.stopLoading()
-            webView.destroy()
-        }
-        super.onDestroy()
-    }
-
-    inner class AndroidBridge {
-        @JavascriptInterface
-        fun retryLoad() {
-            runOnUiThread {
-                isShowingErrorPage = false
-                errorOverlay.visibility = View.GONE
-                webView.stopLoading()
-                webView.loadUrl(appUrl)
-            }
+    private fun cardDrawable(bgHex: String, strokeHex: String, radiusDp: Float): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(Color.parseColor(bgHex))
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
+            setStroke(dp(1), Color.parseColor(strokeHex))
         }
 
-        @JavascriptInterface
-        fun setLanguage(lang: String) {
-            runOnUiThread {
-                applyLanguage(lang)
-            }
-        }
-
-        @JavascriptInterface
-        fun requestOverlayPermission() {
-            runOnUiThread {
-                requestOverlayPermissionIfNeeded()
-            }
-        }
-
-        @JavascriptInterface
-        fun showOverlayComment(message: String, lang: String) {
-            runOnUiThread {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                    !Settings.canDrawOverlays(this@MainActivity)
-                ) {
-                    requestOverlayPermissionIfNeeded()
-                    return@runOnUiThread
-                }
-
-                val serviceIntent = Intent(this@MainActivity, OverlayService::class.java).apply {
-                    putExtra(OverlayService.EXTRA_MESSAGE, message)
-                    putExtra(OverlayService.EXTRA_LANG, lang)
-                }
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(serviceIntent)
-                } else {
-                    startService(serviceIntent)
-                }
-            }
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
-        }
-    }
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
 }
