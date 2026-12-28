@@ -32,10 +32,14 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var scrollView: ScrollView
     private lateinit var radarToggleButton: Button
     private lateinit var langButton: Button
     private lateinit var overlayPermButton: Button
+    private lateinit var headerSubtitle: TextView
     private lateinit var statusText: TextView
+    private lateinit var statusHint: TextView
+    private lateinit var sensLabel: TextView
     private lateinit var thresholdValueText: TextView
     private lateinit var meterView: ScreamMeterView
     private lateinit var testBubbleButton: Button
@@ -44,6 +48,210 @@ class MainActivity : AppCompatActivity() {
     private var currentLang = "AR"
     private var currentThreshold = AudioCaptureService.DEFAULT_THRESHOLD_RMS
     private var receiverRegistered = false
+
+    private data class UiStrings(
+        val subtitle: String,
+        val startRadar: String,
+        val stopRadar: String,
+        val overlayEnabled: String,
+        val overlayNeedPerm: String,
+        val statusActive: String,
+        val statusStopped: String,
+        val statusHint: String,
+        val meterLabel: String,
+        val targetPrefix: String,
+        val levelVeryHigh: String,
+        val levelBalanced: String,
+        val levelSensitive: String,
+        val testBubble: String,
+        val pickerTitle: String,
+        val toastMicPerm: String,
+        val toastOverlayPerm: String,
+        val toastOverlayEnabled: String,
+        val toastLangSet: String,
+        val toastThresholdSet: String,
+        val sampleAlert: String,
+        val meterLive: String,
+        val meterHit: String
+    )
+
+    private val stringsByLang = mapOf(
+        "AR" to UiStrings(
+            subtitle = "تحكم مباشر في الرادار، اللغة، وعدّاد الصراخ",
+            startRadar = "تشغيل الرادار",
+            stopRadar = "إيقاف الرادار",
+            overlayEnabled = "الظهور مفعّل",
+            overlayNeedPerm = "إذن الظهور",
+            statusActive = "الحالة: نشط • العتبة %d",
+            statusStopped = "الحالة: متوقف • العتبة %d",
+            statusHint = "قرّب الأيقونة لالتقاط الصرخات الخفيفة، أو أبعدها للصرخات القوية فقط.",
+            meterLabel = "عدّاد الصراخ ونقطة الاصطدام (اسحب الأيقونة)",
+            targetPrefix = "العتبة",
+            levelVeryHigh = "صراخ قوي جداً",
+            levelBalanced = "يتجاهل الكلام العادي",
+            levelSensitive = "قريب (يلتقط الخفيف)",
+            testBubble = "اختبار الفقاعة العائمة",
+            pickerTitle = "اختر لغة التطبيق والتفاعلات",
+            toastMicPerm = "يرجى السماح بصلاحية الميكروفون أولاً",
+            toastOverlayPerm = "يرجى تفعيل إذن الظهور فوق التطبيقات",
+            toastOverlayEnabled = "إذن الظهور العائم مفعّل",
+            toastLangSet = "اللغة: %s",
+            toastThresholdSet = "العتبة: %d",
+            sampleAlert = "اختبار تنبيه الصراخ!",
+            meterLive = "مباشر",
+            meterHit = "اصطدام!"
+        ),
+        "EN" to UiStrings(
+            subtitle = "Direct control for radar, language, and scream meter",
+            startRadar = "Start Radar",
+            stopRadar = "Stop Radar",
+            overlayEnabled = "Overlay ON",
+            overlayNeedPerm = "Overlay Perm",
+            statusActive = "Status: Active • Threshold %d",
+            statusStopped = "Status: Stopped • Threshold %d",
+            statusHint = "Drag the icon closer for soft screams, or farther for loud screams only.",
+            meterLabel = "Scream Meter & Hit Point (Drag icon)",
+            targetPrefix = "Target",
+            levelVeryHigh = "Very loud scream",
+            levelBalanced = "Ignores normal speech",
+            levelSensitive = "Close (soft screams)",
+            testBubble = "Test Floating Bubble",
+            pickerTitle = "Select App & Reaction Language",
+            toastMicPerm = "Please allow microphone permission first",
+            toastOverlayPerm = "Please enable display over other apps",
+            toastOverlayEnabled = "Overlay permission is enabled",
+            toastLangSet = "Language: %s",
+            toastThresholdSet = "Threshold: %d",
+            sampleAlert = "Test scream alert!",
+            meterLive = "LIVE",
+            meterHit = "HIT!"
+        ),
+        "ZH" to UiStrings(
+            subtitle = "直接控制雷达、语言与尖叫计量器",
+            startRadar = "启动雷达",
+            stopRadar = "停止雷达",
+            overlayEnabled = "悬浮窗已开",
+            overlayNeedPerm = "悬浮窗权限",
+            statusActive = "状态：运行中 • 阈值 %d",
+            statusStopped = "状态：已停止 • 阈值 %d",
+            statusHint = "靠近图标可捕捉轻声尖叫，拉远则仅在强烈尖叫时触发。",
+            meterLabel = "尖叫计量器与触发点（拖动图标）",
+            targetPrefix = "阈值",
+            levelVeryHigh = "极强尖叫",
+            levelBalanced = "忽略普通说话",
+            levelSensitive = "灵敏（轻声触发）",
+            testBubble = "测试悬浮气泡",
+            pickerTitle = "选择应用与反馈语言",
+            toastMicPerm = "请先授予麦克风权限",
+            toastOverlayPerm = "请开启悬浮窗权限",
+            toastOverlayEnabled = "悬浮窗权限已启用",
+            toastLangSet = "语言：%s",
+            toastThresholdSet = "阈值：%d",
+            sampleAlert = "测试尖叫提醒！",
+            meterLive = "实时",
+            meterHit = "触发！"
+        ),
+        "KO" to UiStrings(
+            subtitle = "레이더, 언어, 비명 미터를 직접 제어",
+            startRadar = "레이더 시작",
+            stopRadar = "레이더 중지",
+            overlayEnabled = "오버레이 켜짐",
+            overlayNeedPerm = "오버레이 권한",
+            statusActive = "상태: 활성 • 임계값 %d",
+            statusStopped = "상태: 중지됨 • 임계값 %d",
+            statusHint = "아이콘을 가까이 두면 약한 비명도 감지하고, 멀리 두면 큰 비명만 반응합니다.",
+            meterLabel = "비명 미터 및 충돌 지점 (아이콘 드래그)",
+            targetPrefix = "임계값",
+            levelVeryHigh = "매우 큰 비명",
+            levelBalanced = "일반 대화 무시",
+            levelSensitive = "민감 (약한 비명)",
+            testBubble = "플로팅 버블 테스트",
+            pickerTitle = "앱 및 반응 언어 선택",
+            toastMicPerm = "먼저 마이크 권한을 허용해 주세요",
+            toastOverlayPerm = "다른 앱 위에 표시 권한을 켜 주세요",
+            toastOverlayEnabled = "오버레이 권한이 활성화됨",
+            toastLangSet = "언어: %s",
+            toastThresholdSet = "임계값: %d",
+            sampleAlert = "비명 알림 테스트!",
+            meterLive = "실시간",
+            meterHit = "감지!"
+        ),
+        "JA" to UiStrings(
+            subtitle = "レーダー・言語・叫び声メーターを直接操作",
+            startRadar = "レーダー開始",
+            stopRadar = "レーダー停止",
+            overlayEnabled = "表示オン",
+            overlayNeedPerm = "表示権限",
+            statusActive = "状態：稼働中 • しきい値 %d",
+            statusStopped = "状態：停止中 • しきい値 %d",
+            statusHint = "アイコンを近づけると弱い叫びにも反応し、離すと強い叫びのみ反応します。",
+            meterLabel = "叫び声メーターと判定点（アイコンをドラッグ）",
+            targetPrefix = "しきい値",
+            levelVeryHigh = "かなり強い叫び",
+            levelBalanced = "通常の会話は無視",
+            levelSensitive = "高感度（弱めも反応）",
+            testBubble = "フローティング通知テスト",
+            pickerTitle = "アプリと反応の言語を選択",
+            toastMicPerm = "先にマイク権限を許可してください",
+            toastOverlayPerm = "他のアプリの上に表示を許可してください",
+            toastOverlayEnabled = "オーバーレイ権限は有効です",
+            toastLangSet = "言語：%s",
+            toastThresholdSet = "しきい値：%d",
+            sampleAlert = "叫び声テスト！",
+            meterLive = "ライブ",
+            meterHit = "反応！"
+        ),
+        "RU" to UiStrings(
+            subtitle = "Прямое управление радаром, языком и шкалой",
+            startRadar = "Запуск радара",
+            stopRadar = "Стоп радар",
+            overlayEnabled = "Поверх ВКЛ",
+            overlayNeedPerm = "Разрешение",
+            statusActive = "Статус: Активен • Порог %d",
+            statusStopped = "Статус: Остановлен • Порог %d",
+            statusHint = "Приблизьте значок для слабых криков или отодвиньте для сильных.",
+            meterLabel = "Шкала крика и точка срабатывания",
+            targetPrefix = "Порог",
+            levelVeryHigh = "Очень громкий крик",
+            levelBalanced = "Игнорирует речь",
+            levelSensitive = "Близко (тихие крики)",
+            testBubble = "Тест пузыря",
+            pickerTitle = "Выберите язык приложения и реакций",
+            toastMicPerm = "Сначала разрешите доступ к микрофону",
+            toastOverlayPerm = "Включите показ поверх других окон",
+            toastOverlayEnabled = "Разрешение наложения включено",
+            toastLangSet = "Язык: %s",
+            toastThresholdSet = "Порог: %d",
+            sampleAlert = "Тест оповещения!",
+            meterLive = "LIVE",
+            meterHit = "HIT!"
+        ),
+        "HI" to UiStrings(
+            subtitle = "रडार, भाषा और चीख मीटर का सीधा नियंत्रण",
+            startRadar = "रडार शुरू करें",
+            stopRadar = "रडार रोकें",
+            overlayEnabled = "ओवरले चालू",
+            overlayNeedPerm = "ओवरले अनुमति",
+            statusActive = "स्थिति: सक्रिय • सीमा %d",
+            statusStopped = "स्थिति: बंद • सीमा %d",
+            statusHint = "हल्की चीख के लिए आइकन पास लाएं, तेज़ चीख के लिए दूर रखें।",
+            meterLabel = "चीख मीटर और हिट पॉइंट (आइकन खींचें)",
+            targetPrefix = "सीमा",
+            levelVeryHigh = "बहुत तेज़ चीख",
+            levelBalanced = "सामान्य बात अनदेखी",
+            levelSensitive = "संवेदनशील (हल्की चीख)",
+            testBubble = "फ़्लोटिंग बबल टेस्ट",
+            pickerTitle = "ऐप और प्रतिक्रिया भाषा चुनें",
+            toastMicPerm = "कृपया पहले माइक्रोफ़ोन की अनुमति दें",
+            toastOverlayPerm = "कृपया अन्य ऐप्स के ऊपर दिखाने की अनुमति दें",
+            toastOverlayEnabled = "ओवरले अनुमति सक्षम है",
+            toastLangSet = "भाषा: %s",
+            toastThresholdSet = "सीमा: %d",
+            sampleAlert = "अलर्ट टेस्ट!",
+            meterLive = "लाइव",
+            meterHit = "हिट!"
+        )
+    )
 
     private val langLabels = mapOf(
         "AR" to "العربية (AR)",
@@ -66,6 +274,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun strings(): UiStrings = stringsByLang[currentLang] ?: stringsByLang.getValue("AR")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -73,9 +283,8 @@ class MainActivity : AppCompatActivity() {
         currentThreshold = AudioCaptureService.getSavedThresholdRms(this)
         requestRequiredPermissionsIfNeeded()
 
-        val scrollView = ScrollView(this).apply {
+        scrollView = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0F0F14"))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
         val root = LinearLayout(this).apply {
@@ -90,7 +299,7 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
         }
 
-        val headerSubtitle = TextView(this).apply {
+        headerSubtitle = TextView(this).apply {
             setTextColor(Color.parseColor("#A1A1AA"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setPadding(0, dp(4), 0, dp(16))
@@ -161,14 +370,12 @@ class MainActivity : AppCompatActivity() {
         statusText = TextView(this).apply {
             setTextColor(Color.parseColor("#F4F4F5"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            textDirection = View.TEXT_DIRECTION_LOCALE
         }
 
-        val statusHint = TextView(this).apply {
+        statusHint = TextView(this).apply {
             setTextColor(Color.parseColor("#A1A1AA"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setPadding(0, dp(4), 0, 0)
-            textDirection = View.TEXT_DIRECTION_LOCALE
         }
 
         statusCard.addView(statusText)
@@ -188,17 +395,15 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        val sensLabel = TextView(this).apply {
+        sensLabel = TextView(this).apply {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            textDirection = View.TEXT_DIRECTION_LOCALE
         }
 
         thresholdValueText = TextView(this).apply {
             setTextColor(Color.parseColor("#FF3B5C"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setPadding(0, dp(4), 0, dp(10))
-            textDirection = View.TEXT_DIRECTION_LTR
         }
 
         sensHeader.addView(sensLabel)
@@ -237,18 +442,10 @@ class MainActivity : AppCompatActivity() {
         root.addView(sensitivityCard)
         root.addView(testBubbleButton)
 
-        // ربط النصوص باللغة الحالية
-        headerSubtitle.text = "تحكم مباشر في الرادار، اللغة، وعدّاد الصراخ"
-        sensLabel.text = "عدّاد الصراخ ونقطة الاصطدام (اسحب الأيقونة)"
-        statusHint.text = "قرّب الأيقونة لالتقاط الصرخات الخفيفة، أو أبعدها للصرخات القوية فقط."
-        testBubbleButton.text = "اختبار الفقاعة العائمة"
-
-        applyLanguageUiOnly(currentLang)
-        updateThresholdLabel(currentThreshold)
-        refreshRadarStatusUi()
-
         scrollView.addView(root)
         setContentView(scrollView)
+
+        applyLocalizedUi()
         updateOverlayButtonState()
     }
 
@@ -258,7 +455,7 @@ class MainActivity : AppCompatActivity() {
         val currentIndex = codes.indexOf(currentLang).coerceAtLeast(0)
 
         AlertDialog.Builder(this)
-            .setTitle("اختر لغة التفاعلات / Language")
+            .setTitle(strings().pickerTitle)
             .setSingleChoiceItems(items, currentIndex) { dialog, which ->
                 val selectedCode = codes[which]
                 applyLanguage(selectedCode)
@@ -267,16 +464,32 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun applyLanguageUiOnly(lang: String) {
-        val normalized = AudioCaptureService.normalizeLang(lang)
-        langButton.text = "🌐 $normalized"
+    private fun applyLocalizedUi() {
+        val s = strings()
+        val isRtl = currentLang == "AR"
+        val dir = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+
+        scrollView.layoutDirection = dir
+        headerSubtitle.text = s.subtitle
+        statusHint.text = s.statusHint
+        sensLabel.text = s.meterLabel
+        testBubbleButton.text = s.testBubble
+        langButton.text = "🌐 $currentLang"
+
+        meterView.liveLabel = s.meterLive
+        meterView.hitLabel = s.meterHit
+        meterView.invalidate()
+
+        updateThresholdLabel(currentThreshold)
+        refreshRadarStatusUi()
+        updateOverlayButtonState()
     }
 
     private fun applyLanguage(lang: String) {
         val normalized = AudioCaptureService.normalizeLang(lang)
         currentLang = normalized
         AudioCaptureService.saveLanguage(this, normalized)
-        applyLanguageUiOnly(normalized)
+        applyLocalizedUi()
 
         val intent = Intent(this, AudioCaptureService::class.java).apply {
             action = AudioCaptureService.ACTION_SET_LANG
@@ -287,20 +500,18 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
         }
 
-        Toast.makeText(
-            this,
-            "Language: ${langLabels[normalized] ?: normalized}",
-            Toast.LENGTH_SHORT
-        ).show()
+        val label = langLabels[normalized] ?: normalized
+        Toast.makeText(this, String.format(strings().toastLangSet, label), Toast.LENGTH_SHORT).show()
     }
 
     private fun updateThresholdLabel(value: Double) {
+        val s = strings()
         val levelName = when {
-            value >= 19000.0 -> "صراخ قوي جداً"
-            value >= 13500.0 -> "يتجاهل الكلام العادي"
-            else -> "قريب (يلتقط الخفيف)"
+            value >= 19000.0 -> s.levelVeryHigh
+            value >= 13500.0 -> s.levelBalanced
+            else -> s.levelSensitive
         }
-        thresholdValueText.text = "Target: ${value.toInt()} RMS  •  $levelName"
+        thresholdValueText.text = "${s.targetPrefix}: ${value.toInt()} RMS  •  $levelName"
     }
 
     private fun applyThreshold(value: Double, notifyToast: Boolean) {
@@ -323,33 +534,40 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
         }
         if (notifyToast) {
-            Toast.makeText(this, "العتبة: ${clamped.toInt()}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                String.format(strings().toastThresholdSet, clamped.toInt()),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
     private fun refreshRadarStatusUi() {
+        val s = strings()
+        val thresholdInt = currentThreshold.toInt()
         if (isRadarRunning) {
-            radarToggleButton.text = "إيقاف الرادار"
+            radarToggleButton.text = s.stopRadar
             radarToggleButton.background = cardDrawable("#BE123C", "#FB7185", 10f)
-            statusText.text = "الحالة: نشط • العتبة ${currentThreshold.toInt()}"
+            statusText.text = String.format(s.statusActive, thresholdInt)
         } else {
-            radarToggleButton.text = "تشغيل الرادار"
+            radarToggleButton.text = s.startRadar
             radarToggleButton.background = cardDrawable("#E11D48", "#FB7185", 10f)
-            statusText.text = "الحالة: متوقف • العتبة ${currentThreshold.toInt()}"
+            statusText.text = String.format(s.statusStopped, thresholdInt)
         }
     }
 
     private fun startRadarService() {
+        val s = strings()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
             requestRequiredPermissionsIfNeeded()
-            Toast.makeText(this, "يرجى السماح بصلاحية الميكروفون أولاً", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, s.toastMicPerm, Toast.LENGTH_SHORT).show()
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             requestOverlayPermissionIfNeeded()
-            Toast.makeText(this, "يرجى تفعيل إذن الظهور فوق التطبيقات", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, s.toastOverlayPerm, Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -381,17 +599,8 @@ class MainActivity : AppCompatActivity() {
             requestOverlayPermissionIfNeeded()
             return
         }
-        val sample = when (currentLang) {
-            "EN" -> "Test scream alert!"
-            "ZH" -> "测试尖叫提醒！"
-            "KO" -> "비명 알림 테스트!"
-            "JA" -> "叫び声テスト！"
-            "RU" -> "Тест оповещения!"
-            "HI" -> "अलर्ट टेस्ट!"
-            else -> "اختبار تنبيه الصراخ!"
-        }
         val intent = Intent(this, OverlayService::class.java).apply {
-            putExtra(OverlayService.EXTRA_MESSAGE, sample)
+            putExtra(OverlayService.EXTRA_MESSAGE, strings().sampleAlert)
             putExtra(OverlayService.EXTRA_LANG, currentLang)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -407,13 +616,14 @@ class MainActivity : AppCompatActivity() {
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             )
         } else {
-            Toast.makeText(this, "إذن الظهور العائم مفعّل", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, strings().toastOverlayEnabled, Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun updateOverlayButtonState() {
+        if (!::overlayPermButton.isInitialized) return
         val enabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-        overlayPermButton.text = if (enabled) "الظهور مفعّل" else "إذن الظهور"
+        overlayPermButton.text = if (enabled) strings().overlayEnabled else strings().overlayNeedPerm
     }
 
     private fun requestRequiredPermissionsIfNeeded() {
@@ -478,10 +688,6 @@ class MainActivity : AppCompatActivity() {
         ).toInt()
 }
 
-/**
- * عدّاد صوت حي + أيقونة عتبة قابلة للسحب:
- * شريط الصوت يتمدد من اليسار لليمين، وعندما يصطدم بالأيقونة يتوهج أحمر.
- */
 class ScreamMeterView(context: Context) : View(context) {
 
     var thresholdRms: Double = AudioCaptureService.DEFAULT_THRESHOLD_RMS
@@ -493,6 +699,8 @@ class ScreamMeterView(context: Context) : View(context) {
             invalidate()
         }
 
+    var liveLabel: String = "LIVE"
+    var hitLabel: String = "HIT!"
     var onThresholdChanged: ((Double, Boolean) -> Unit)? = null
 
     private var liveRms: Double = 0.0
@@ -597,7 +805,7 @@ class ScreamMeterView(context: Context) : View(context) {
         canvas.drawCircle(thresholdX, handleY, handleRadius, handlePaint)
         canvas.drawCircle(thresholdX, handleY, handleRadius, handleBorderPaint)
 
-        val statusLabel = if (hitThreshold) "HIT!" else "LIVE: ${liveRms.toInt()}"
-        canvas.drawText(statusLabel, pad, height * 0.94f, textPaint)
+        val statusText = if (hitThreshold) hitLabel else "$liveLabel: ${liveRms.toInt()}"
+        canvas.drawText(statusText, pad, height * 0.94f, textPaint)
     }
 }
