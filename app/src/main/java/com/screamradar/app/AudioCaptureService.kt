@@ -25,6 +25,7 @@ class AudioCaptureService : Service() {
     @Volatile private var isRunning = false
     @Volatile private var currentThresholdRms = DEFAULT_THRESHOLD_RMS
     private var lastTriggerTime = 0L
+    private var lastBroadcastTime = 0L
 
     private val sampleRate = 16000
     private val channelConfig = AudioFormat.CHANNEL_IN_MONO
@@ -43,6 +44,36 @@ class AudioCaptureService : Service() {
             "Easy there, was that a scream or a siren?",
             "The game saw you jump and started laughing.",
             "Extra sensitive today, tone it down."
+        ),
+        "ZH" to listOf(
+            "吓我一跳！你这是在尖叫吗？",
+            "冷静点，这是游戏还是警报？",
+            "游戏看到你吓到了，开始笑了。",
+            "今天太敏感了，小声点！"
+        ),
+        "KO" to listOf(
+            "깜짝이야! 비명 소리가 너무 커!",
+            "진정해, 사이렌 울린 줄 알았어.",
+            "게임이 네가 놀란 걸 보고 웃고 있어.",
+            "오늘 너무 민감하네, 조금만 줄여줘."
+        ),
+        "JA" to listOf(
+            "びっくりした！叫びすぎだよ！",
+            "落ち着いて、サイレンかと思った。",
+            "ゲームに怖がったのバレて笑われてるよ。",
+            "今日は敏感すぎるから控えめにね。"
+        ),
+        "RU" to listOf(
+            "Напугал! Это крик или сирена?",
+            "Потише, игра уже смеётся над тобой.",
+            "Слишком громко даже для радара!",
+            "Сбавь обороты, уши заложило."
+        ),
+        "HI" to listOf(
+            "अरे बाप रे! इतना ज़ोर से क्यों चिल्लाए?",
+            "शांत हो जाओ, सायरन लगा था।",
+            "गेम को पता चल गया कि तुम डर गए।",
+            "आज राडार बहुत सेंसिटिव है, थोड़ा कम।"
         )
     )
 
@@ -59,7 +90,7 @@ class AudioCaptureService : Service() {
         }
         if (intent?.hasExtra(EXTRA_THRESHOLD_RMS) == true) {
             val incomingThreshold = intent.getDoubleExtra(EXTRA_THRESHOLD_RMS, currentThresholdRms)
-            val clamped = incomingThreshold.coerceIn(7000.0, 28000.0)
+            val clamped = incomingThreshold.coerceIn(MIN_THRESHOLD_RMS, MAX_THRESHOLD_RMS)
             currentThresholdRms = clamped
             saveThresholdRms(this, clamped)
         }
@@ -67,6 +98,7 @@ class AudioCaptureService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 stopCapture()
+                broadcastState(running = false, rms = 0.0)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -88,15 +120,16 @@ class AudioCaptureService : Service() {
                 currentThresholdRms = getSavedThresholdRms(this)
                 startForegroundWithType()
                 startCapture()
+                broadcastState(running = true, rms = 0.0)
                 return START_STICKY
             }
         }
     }
 
-    private fun currentLang(): String = getSavedLanguage(this)
+    fun currentLang(): String = getSavedLanguage(this)
 
-    private fun pickReaction(lang: String): String {
-        val list = reactionsByLang[lang] ?: reactionsByLang["AR"].orEmpty()
+    fun pickReaction(lang: String): String {
+        val list = reactionsByLang[normalizeLang(lang)] ?: reactionsByLang["AR"].orEmpty()
         return if (list.isNotEmpty()) list.random() else "Scream detected!"
     }
 
@@ -163,6 +196,12 @@ class AudioCaptureService : Service() {
                     val rms = calculateRms(buffer, readCount)
                     val threshold = currentThresholdRms
                     val now = System.currentTimeMillis()
+
+                    if (now - lastBroadcastTime >= 90L) {
+                        lastBroadcastTime = now
+                        broadcastState(running = true, rms = rms)
+                    }
+
                     if (rms >= threshold && now - lastTriggerTime > cooldownMs) {
                         lastTriggerTime = now
                         val lang = currentLang()
@@ -171,6 +210,18 @@ class AudioCaptureService : Service() {
                 }
             }
         }.apply { start() }
+    }
+
+    private fun broadcastState(running: Boolean, rms: Double) {
+        val stateIntent = Intent(ACTION_METER_UPDATE).apply {
+            setPackage(packageName)
+            putExtra(EXTRA_IS_RUNNING, running)
+            putExtra(EXTRA_RMS_LEVEL, rms)
+        }
+        try {
+            sendBroadcast(stateIntent)
+        } catch (_: Exception) {
+        }
     }
 
     private fun calculateRms(buffer: ShortArray, readCount: Int): Double {
@@ -231,16 +282,19 @@ class AudioCaptureService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val isEn = currentLang() == "EN"
-        val title = "ScreamRadar"
-        val text = if (isEn) {
-            "Microphone monitoring is active for scream detection"
-        } else {
-            "مراقبة الميكروفون نشطة لالتقاط الصرخات"
+        val lang = currentLang()
+        val text = when (lang) {
+            "EN" -> "Microphone monitoring active (EN)"
+            "ZH" -> "麦克风正在监听尖叫 (ZH)"
+            "KO" -> "비명 감지 마이크 활성화 (KO)"
+            "JA" -> "叫び声検知マイク稼働中 (JA)"
+            "RU" -> "Мониторинг микрофона активен (RU)"
+            "HI" -> "माइक मॉनिटरिंग सक्रिय (HI)"
+            else -> "مراقبة الميكروفون نشطة (AR)"
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
+            .setContentTitle("ScreamRadar")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
@@ -256,8 +310,17 @@ class AudioCaptureService : Service() {
         const val ACTION_STOP = "com.screamradar.app.STOP_AUDIO_CAPTURE"
         const val ACTION_SET_LANG = "com.screamradar.app.SET_LANG"
         const val ACTION_SET_THRESHOLD = "com.screamradar.app.SET_THRESHOLD"
+        const val ACTION_METER_UPDATE = "com.screamradar.app.METER_UPDATE"
+
         const val EXTRA_THRESHOLD_RMS = "extra_threshold_rms"
+        const val EXTRA_IS_RUNNING = "extra_is_running"
+        const val EXTRA_RMS_LEVEL = "extra_rms_level"
+
+        const val MIN_THRESHOLD_RMS = 7000.0
+        const val MAX_THRESHOLD_RMS = 28000.0
         const val DEFAULT_THRESHOLD_RMS = 14000.0
+
+        val SUPPORTED_LANGS = listOf("AR", "EN", "ZH", "KO", "JA", "RU", "HI")
 
         private const val PREFS_NAME = "screamradar_prefs"
         private const val KEY_LANG = "app_lang"
@@ -265,22 +328,26 @@ class AudioCaptureService : Service() {
         private const val CHANNEL_ID = "scream_radar_audio_channel"
         private const val NOTIFICATION_ID = 2001
 
+        fun normalizeLang(lang: String?): String {
+            val upper = lang?.trim()?.uppercase().orEmpty()
+            return if (upper in SUPPORTED_LANGS) upper else "AR"
+        }
+
         fun saveLanguage(context: Context, lang: String) {
-            val normalized = if (lang.equals("EN", ignoreCase = true)) "EN" else "AR"
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putString(KEY_LANG, normalized)
+                .putString(KEY_LANG, normalizeLang(lang))
                 .apply()
         }
 
         fun getSavedLanguage(context: Context): String {
             val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_LANG, "AR") ?: "AR"
-            return if (saved.equals("EN", ignoreCase = true)) "EN" else "AR"
+                .getString(KEY_LANG, "AR")
+            return normalizeLang(saved)
         }
 
         fun saveThresholdRms(context: Context, threshold: Double) {
-            val clamped = threshold.coerceIn(7000.0, 28000.0)
+            val clamped = threshold.coerceIn(MIN_THRESHOLD_RMS, MAX_THRESHOLD_RMS)
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putFloat(KEY_THRESHOLD_RMS, clamped.toFloat())
@@ -289,7 +356,9 @@ class AudioCaptureService : Service() {
 
         fun getSavedThresholdRms(context: Context): Double {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            return prefs.getFloat(KEY_THRESHOLD_RMS, DEFAULT_THRESHOLD_RMS.toFloat()).toDouble()
+            return prefs.getFloat(KEY_THRESHOLD_RMS, DEFAULT_THRESHOLD_RMS.toFloat())
+                .toDouble()
+                .coerceIn(MIN_THRESHOLD_RMS, MAX_THRESHOLD_RMS)
         }
     }
 }
