@@ -5,37 +5,32 @@
     android:viewportWidth="512"
     android:viewportHeight="512">
 
-    <!-- الحلقة الخارجية (موسّعة) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M256,74A182,182 0,1,0 438,256 182,182 0,0,0 256,74z"
+        android:pathData="M256,64A192,192 0,1,0 448,256 192,192 0,0,0 256,64z"
         android:strokeColor="#FF2A55"
-        android:strokeWidth="16" />
+        android:strokeWidth="15" />
 
-    <!-- الحلقة الوسطى -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M256,118A138,138 0,1,0 394,256 138,138 0,0,0 256,118z"
+        android:pathData="M256,112A144,144 0,1,0 400,256 144,144 0,0,0 256,112z"
         android:strokeColor="#FF2A55"
-        android:strokeWidth="13" />
+        android:strokeWidth="12" />
 
-    <!-- الحلقة الداخلية -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M256,158A98,98 0,1,0 354,256 98,98 0,0,0 256,158z"
+        android:pathData="M256,156A100,100 0,1,0 356,256 100,100 0,0,0 256,156z"
         android:strokeColor="#FF2A55"
-        android:strokeWidth="11" />
+        android:strokeWidth="10" />
 
-    <!-- ميكروفون نحيف بنفس طابع الصورة الثانية -->
     <path
         android:fillColor="#FF2A55"
-        android:pathData="M256,194c-11,0 -19,8 -19,19v34c0,11 8,19 19,19s19,-8 19,-19v-34c0,-11 -8,-19 -19,-19z" />
+        android:pathData="M256,194c-10,0 -17,7 -17,17v32c0,10 7,17 17,17s17,-7 17,-17v-32c0,-10 -7,-17 -17,-17z" />
 
-    <!-- القوس السفلي والقاعدة النحيفة -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M222,252a34,34 0,0,0 68,0M256,286v28M238,314h36"
+        android:pathData="M224,250a32,32 0,0,0 64,0M256,282v28M240,310h32"
         android:strokeColor="#FF2A55"
-        android:strokeWidth="9" />
+        android:strokeWidth="8" />
 
 </vector>
