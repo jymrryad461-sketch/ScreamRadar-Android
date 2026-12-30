@@ -7,24 +7,26 @@
 
     <path
         android:fillColor="#00000000"
-        android:pathData="M256,64A192,192 0,1,0 448,256 192,192 0,0,0 256,64z"
+        android:pathData="M294,442A200,200 0,1,0 218,442"
+        android:strokeColor="#FF2A55"
+        android:strokeWidth="16" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M312,398A152,152 0,1,0 200,398"
         android:strokeColor="#FF2A55"
         android:strokeWidth="15" />
 
     <path
-        android:fillColor="#00000000"
-        android:pathData="M256,112A144,144 0,1,0 400,256 144,144 0,0,0 256,112z"
-        android:strokeColor="#FF2A55"
-        android:strokeWidth="12" />
-
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M256,156A100,100 0,1,0 356,256 100,100 0,0,0 256,156z"
-        android:strokeColor="#FF2A55"
-        android:strokeWidth="10" />
+        android:fillColor="#FF2A55"
+        android:pathData="M256,144c-25,0 -42,17 -42,40v24c0,23 17,40 42,40s42,-17 42,-40v-24c0,-23 -17,-40 -42,-40z" />
 
     <path
         android:fillColor="#FF2A55"
-        android:pathData="M256,184c-14,0 -25,11 -25,25 0,11 7,20 17,24l-5,92 13,18 13,-18 -5,-92c10,-4 17,-13 17,-24 0,-14 -11,-25 -25,-25z" />
+        android:pathData="M222,262h68l-14,94h-40z" />
+
+    <path
+        android:fillColor="#FF2A55"
+        android:pathData="M245,356h22v36h-22z" />
 
 </vector>
