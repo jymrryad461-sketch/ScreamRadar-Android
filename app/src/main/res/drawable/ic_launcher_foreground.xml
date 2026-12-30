@@ -5,51 +5,43 @@
     android:viewportWidth="512"
     android:viewportHeight="512">
 
-    <!-- هالة تقريبية للحلقة الخارجية -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M294,442A200,200 0,1,0 218,442"
-        android:strokeColor="#35FF2A55"
-        android:strokeWidth="38"
-        android:strokeLineCap="round" />
+    <group
+        android:pivotX="125"
+        android:pivotY="255"
+        android:scaleX="1.1"
+        android:scaleY="1.1"
+        android:translateX="131"
+        android:translateY="1">
 
-    <!-- الحلقة الخارجية -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M294,442A200,200 0,1,0 218,442"
-        android:strokeColor="#FF2A55"
-        android:strokeWidth="16"
-        android:strokeLineCap="round" />
+        <!-- الحلقة الخارجية: دائرة كاملة -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M125,147 A108,108 0 1,0 125,363 A108,108 0 1,0 125,147"
+            android:strokeColor="#FF2A55"
+            android:strokeWidth="14" />
 
-    <!-- هالة تقريبية للحلقة الداخلية -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M312,398A152,152 0,1,0 200,398"
-        android:strokeColor="#35FF2A55"
-        android:strokeWidth="34"
-        android:strokeLineCap="round" />
+        <!-- الحلقة الداخلية: مفتوحة من الأسفل -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M173,312 A74,74 0 1,0 77,312"
+            android:strokeColor="#FF2A55"
+            android:strokeWidth="12"
+            android:strokeLineCap="butt" />
 
-    <!-- الحلقة الداخلية -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M312,398A152,152 0,1,0 200,398"
-        android:strokeColor="#FF2A55"
-        android:strokeWidth="15"
-        android:strokeLineCap="round" />
+        <!-- رأس الميكروفون -->
+        <path
+            android:fillColor="#FF2A55"
+            android:pathData="M104,226 A21,26 0 0,1 146,226 L146,234 Q146,250 130,254 L120,254 Q104,250 104,234 Z" />
 
-    <!-- الدائرة الوسطى -->
-    <path
-        android:fillColor="#FF2A55"
-        android:pathData="M256,144c-25,0 -42,17 -42,40v24c0,23 17,40 42,40s42,-17 42,-40v-24c0,-23 -17,-40 -42,-40z" />
+        <!-- ساق الميكروفون -->
+        <path
+            android:fillColor="#FF2A55"
+            android:pathData="M111,254 L139,254 L131,322 L119,322 Z" />
 
-    <!-- جسم الشعار -->
-    <path
-        android:fillColor="#FF2A55"
-        android:pathData="M222,262h68l-14,94h-40z" />
-
-    <!-- الجزء السفلي -->
-    <path
-        android:fillColor="#FF2A55"
-        android:pathData="M245,356h22v36h-22z" />
+        <!-- قاعدة الميكروفون -->
+        <path
+            android:fillColor="#FF2A55"
+            android:pathData="M118,322 L132,322 L132,340 L118,340 Z" />
+    </group>
 
 </vector>
