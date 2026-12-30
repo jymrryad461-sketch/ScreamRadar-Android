@@ -5,30 +5,37 @@
     android:viewportWidth="512"
     android:viewportHeight="512">
 
-    <!-- الحلقة الخارجية -->
+    <!-- الحلقة الخارجية (موسّعة) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M256,104A152,152 0,1,0 408,256 152,152 0,0,0 256,104z"
+        android:pathData="M256,74A182,182 0,1,0 438,256 182,182 0,0,0 256,74z"
         android:strokeColor="#FF2A55"
         android:strokeWidth="16" />
+
+    <!-- الحلقة الوسطى -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M256,118A138,138 0,1,0 394,256 138,138 0,0,0 256,118z"
+        android:strokeColor="#FF2A55"
+        android:strokeWidth="13" />
 
     <!-- الحلقة الداخلية -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M256,148A108,108 0,1,0 364,256 108,108 0,0,0 256,148z"
+        android:pathData="M256,158A98,98 0,1,0 354,256 98,98 0,0,0 256,158z"
         android:strokeColor="#FF2A55"
-        android:strokeWidth="12" />
+        android:strokeWidth="11" />
 
-    <!-- ميكروفون نحيف ومتمركز -->
+    <!-- ميكروفون نحيف بنفس طابع الصورة الثانية -->
     <path
         android:fillColor="#FF2A55"
-        android:pathData="M256,192c-12,0 -21,9 -21,21v34c0,12 9,21 21,21s21,-9 21,-21v-34c0,-12 -9,-21 -21,-21z" />
+        android:pathData="M256,194c-11,0 -19,8 -19,19v34c0,11 8,19 19,19s19,-8 19,-19v-34c0,-11 -8,-19 -19,-19z" />
 
-    <!-- قوس الميكروفون السفلي والقاعدة (بدون strokeLinecap/strokeLinejoin لتفادي خطأ AAPT) -->
+    <!-- القوس السفلي والقاعدة النحيفة -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M218,250a38,38 0,0,0 76,0M256,288v24M236,312h40"
+        android:pathData="M222,252a34,34 0,0,0 68,0M256,286v28M238,314h36"
         android:strokeColor="#FF2A55"
-        android:strokeWidth="10" />
+        android:strokeWidth="9" />
 
 </vector>
