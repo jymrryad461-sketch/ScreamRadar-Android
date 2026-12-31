@@ -576,7 +576,6 @@ class MainActivity : AppCompatActivity() {
             putExtra(AudioCaptureService.EXTRA_THRESHOLD_RMS, currentThreshold)
         }
         val overlayIntent = Intent(this, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_SHOW_BUBBLE
             putExtra(OverlayService.EXTRA_LANG, currentLang)
         }
 
@@ -595,11 +594,11 @@ class MainActivity : AppCompatActivity() {
         val audioIntent = Intent(this, AudioCaptureService::class.java).apply {
             action = AudioCaptureService.ACTION_STOP
         }
-        val overlayIntent = Intent(this, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_HIDE_BUBBLE
-        }
         startService(audioIntent)
-        startService(overlayIntent)
+        try {
+            stopService(Intent(this, OverlayService::class.java))
+        } catch (_: Exception) {
+        }
         isRadarRunning = false
         meterView.updateLiveRms(0.0)
         refreshRadarStatusUi()
@@ -611,7 +610,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val intent = Intent(this, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_SHOW_BUBBLE
             putExtra(OverlayService.EXTRA_MESSAGE, strings().sampleAlert)
             putExtra(OverlayService.EXTRA_LANG, currentLang)
         }
