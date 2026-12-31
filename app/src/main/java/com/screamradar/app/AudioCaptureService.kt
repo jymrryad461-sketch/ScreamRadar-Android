@@ -166,7 +166,6 @@ class AudioCaptureService : Service() {
     private fun ensureOverlayServiceRunning() {
         if (!canDrawOverlay()) return
         val overlayIntent = Intent(this, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_SHOW_BUBBLE
             putExtra(OverlayService.EXTRA_LANG, currentLang())
         }
         try {
@@ -264,7 +263,6 @@ class AudioCaptureService : Service() {
     private fun triggerOverlay(message: String, lang: String) {
         if (!canDrawOverlay()) return
         val overlayIntent = Intent(this, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_SHOW_BUBBLE
             putExtra(OverlayService.EXTRA_MESSAGE, message)
             putExtra(OverlayService.EXTRA_LANG, lang)
         }
